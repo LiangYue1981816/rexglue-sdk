@@ -14,6 +14,7 @@
 #include <rex/cvar.h>
 #include <rex/graphics/d3d12/command_processor.h>
 #include <rex/graphics/d3d12/deferred_command_list.h>
+#include <rex/graphics/d3d12/gow2_camera_cut.h>
 #include <rex/graphics/d3d12/gow2_dlss.h>
 #include <rex/graphics/d3d12/gow2_fsr.h>
 #include <rex/graphics/d3d12/gow2_framegen.h>
@@ -469,6 +470,14 @@ void RunJob(ID3D12GraphicsCommandList* list, void* user) {
   }
 }
 
+// A cut drops the upscaler's and frame generation's history; logged so a wrong threshold shows in the log.
+void LogCameraCut(uint32_t frame, double travel_units, double turn_radians) {
+  static int logged = 0;
+  if (logged++ >= 40) return;
+  REXGPU_INFO("GOW2 upscale: camera cut at frame {} (moved {:.0f} units, turned {:.1f} degrees): history reset",
+              frame, travel_units, turn_radians * 57.29577951308232);
+}
+
 }  // namespace
 
 // 0 = off, 1 = DLSS, 2 = FSR 3.1, 3 = FSR 4.
@@ -782,7 +791,11 @@ bool UpscaleFinal(D3D12CommandProcessor& cp, ID3D12Resource* color, uint32_t in_
   for (int k = 0; k < 3; ++k) job->tdelta[k] = prev.c[campos][k] - cam.c[campos][k];
   float td = std::sqrt(job->tdelta[0] * job->tdelta[0] + job->tdelta[1] * job->tdelta[1] +
                        job->tdelta[2] * job->tdelta[2]);
-  if (td > 5000.0f) job->reset = true;  // teleport / camera cut
+  const double turn = camera_cut::TurnRadians(cur, prv);
+  if (camera_cut::IsCut(td, turn)) {
+    if (!job->reset) LogCameraCut(st.ended_frame, td, turn);
+    job->reset = true;
+  }
 
   // Descriptors (this job's slice of the ring).
   uint32_t slice = (g.slice++) % kSlices;

@@ -197,3 +197,10 @@ if(REXGLUE_USE_D3D12)
     target_link_libraries(rexui PUBLIC dxc-headers)
 endif()
 
+set(REXGLUE_AGILITY_SDK_DIR "" CACHE PATH
+    "Agility SDK build/native folder (Microsoft.Direct3D.D3D12 NuGet)")
+if(WIN32 AND REXGLUE_USE_D3D12 AND EXISTS "${REXGLUE_AGILITY_SDK_DIR}/include/d3d12.h")
+    target_include_directories(rexui BEFORE PRIVATE "${REXGLUE_AGILITY_SDK_DIR}/include")
+    message(STATUS "Agility SDK headers: ${REXGLUE_AGILITY_SDK_DIR}/include")
+endif()
+

@@ -12,12 +12,14 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <chrono>
 #include <utility>
 
 #include <rex/assert.h>
 #include <rex/cvar.h>
 #include <rex/logging.h>
 #include <rex/platform.h>
+#include <rex/ui/guest_output_liveness.h>
 #include <rex/ui/presenter.h>
 #include <rex/ui/window.h>
 
@@ -323,6 +325,14 @@ void ApplyLivePaintCvars(GuestOutputPaintConfig& config) {
   config.SetFsrSharpnessReduction(float(REXCVAR_GET(present_fsr_sharpness_reduction)));
 #endif
   config.SetDither(REXCVAR_GET(present_dither));
+}
+
+uint64_t SteadyNowMs() {
+  const uint64_t now_ms =
+      static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                std::chrono::steady_clock::now().time_since_epoch())
+                                .count());
+  return std::max<uint64_t>(now_ms, 1);
 }
 
 }  // namespace
@@ -668,6 +678,8 @@ bool Presenter::RefreshGuestOutput(
     guest_output_mailbox_writable_ = (3 - last_acquired - guest_output_mailbox_writable_) % 3;
   }
 
+  last_guest_output_refresh_ms_.store(SteadyNowMs(), std::memory_order_relaxed);
+
   // Trigger the presentation on the host.
   PaintResult paint_result = PaintResult::kNotPresented;
   {
@@ -822,6 +834,10 @@ void Presenter::RemoveUIDrawerFromUIThread(UIDrawer* drawer) {
 }
 
 void Presenter::RequestUIPaintFromUIThread() {
+  if (IsGuestOutputLive(SteadyNowMs(),
+                        last_guest_output_refresh_ms_.load(std::memory_order_relaxed))) {
+    return;
+  }
   if (is_in_ui_thread_paint_) {
     // The paint request will be done once in the end of PaintFromUIThread
     // according to the actual state at the moment that happens. It's common for

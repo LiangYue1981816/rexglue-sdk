@@ -71,6 +71,9 @@ constexpr size_t kTexpackUploadPageSize = size_t(64) << 20;
 constexpr uint64_t kMaxRefusalLogs = 50;
 constexpr uint32_t kMaxDdsDimension = 16384;
 constexpr uint32_t kMaxDdsMips = 16;
+// Guest textures thinner than this are lookup strips (gradients the shaders index by value); an enlarged
+// copy moves every texel the shader picks (issue #66: blood refraction showed rectangles).
+constexpr uint32_t kMinEnlargedGuestSide = 8;
 
 constexpr uint32_t kDdsMagic = 0x20534444;
 constexpr uint32_t kFourCC_DX10 = 0x30315844;
@@ -926,6 +929,11 @@ bool ValidateReplacement(const GuestTextureDesc& desc, const ReplacementImage& i
   }
   if (image.width < desc.width || image.height < desc.height) {
     *out_reason = "smaller than guest";
+    return false;
+  }
+  if (std::min(desc.width, desc.height) < kMinEnlargedGuestSide &&
+      (image.width != desc.width || image.height != desc.height)) {
+    *out_reason = "enlarged lookup strip (guest side under 8 texels; only same-size replacements apply)";
     return false;
   }
   uint32_t block_bytes =

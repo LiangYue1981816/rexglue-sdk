@@ -3,11 +3,11 @@
 本树是《战争机器 2》重编译项目所用 SDK 的逐字副本，因此含一批**带 `gow2` 前缀的名字**。
 本文件把它们一条条列清楚，用于将来把这棵树做成「跨项目通用 SDK」时定位改动面。
 
-统计口径（2026-11-27，补丁 `0002`–`0100` 全应用后）：
+统计口径（2026-12-04，补丁 `0002`–`0107` 全应用后）：
 
 | 类别 | 数量 |
 |---|---|
-| 文件名含 `gow2` | 13 |
+| 文件名含 `gow2` | 14 |
 | 命名空间含 `gow2` | 3 种 |
 | SDK 注册的 `gow2_*` cvar | 17 |
 | 引用但**不由 SDK 注册**的 `gow2_*` cvar | 2（游戏侧提供） |
@@ -42,6 +42,7 @@
 | `include/rex/ui/d3d12/gow2_fence_wait.h` | `rex::ui::d3d12::fence_wait` | **A** | 补丁 `0099` 引入。fence 等待与失败判定（`Await`、`SignalAndAwait`），`Status` 区分 `kDeviceRemoved`/`kSignalFailed`/`kEventFailed`/`kWaitFailed`/`kIncomplete`。**命名空间与函数名全无 gow2** |
 | `src/graphics/d3d12/gow2_precache_plan.h` | `rex::graphics::d3d12::precache` | **A** | 补丁 `0096` 引入。替换纹理预加载的规划：解析 `[texpack]` 日志、按最近使用排优先级、算内存预算（`ParseHistory`、`Prioritize`、`BudgetBytes`、`CopyMipRows`、`Fits`）。**命名空间与函数名全无 gow2** |
 | `src/input/mnk/gow2_menu_escape_back.h` | `rex::input::gow2_menu_escape` | **C** | 补丁 `0097` 引入。菜单态把 Escape 当 B。依赖外部传入的 `native_keys`，其值来自游戏侧 cvar `gow2_native_keys` |
+| `include/rex/graphics/d3d12/gow2_camera_cut.h` | `rex::graphics::d3d12::gow2::camera_cut` | **A** | 补丁 `0103` 引入。切镜判定：单帧位移 > 400 单位或转向 > 0.44 rad 即视为切镜，超分器据此丢弃历史。阈值是通用常量（源自另一款游戏的 upscaler mod），无游戏依赖 |
 
 ## cvar（SDK 注册）
 
@@ -106,7 +107,7 @@
 
 | 动作 | 对象 | 代价 |
 |---|---|---|
-| **只改名字**（推荐） | 13 个文件名、17 个 cvar 名、7 个环境变量、5 个宏 | 与上游 patch 后续同步会**全部冲突**，每次上游更新都要手工重打 |
+| **只改名字**（推荐） | 14 个文件名、17 个 cvar 名、7 个环境变量、5 个宏 | 与上游 patch 后续同步会**全部冲突**，每次上游更新都要手工重打 |
 | **只改名字，保留 cvar 兼容** | cvar 可用 `REXCVAR_DEFINE_*` 的原名 + `alias` 方式双挂，配置文件不会失效 | 小，但 SDK 的 cvar 系统需支持别名 |
 | **删除** | `gow2_menu_escape_back.h` + `mnk_input_driver.cpp` 里的路由调用（补丁 `0097`） | 无（不依赖其他文件），但以后想用要重打 |
 | **参数化** | `gow2_vp_register` / `gow2_campos_register` 的默认值 | 无痛：换项目时在 toml 里改这两个值即可，不必改代码 |

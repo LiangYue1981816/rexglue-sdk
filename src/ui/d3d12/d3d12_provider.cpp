@@ -10,13 +10,17 @@
  */
 
 #include <cstdlib>
+#include <filesystem>
+#include <system_error>
 
 #include <rex/cvar.h>
+#include <rex/filesystem.h>
 #include <rex/logging.h>
 #include <rex/math.h>
 #include <rex/ui/d3d12/d3d12_immediate_drawer.h>
 #include <rex/ui/d3d12/d3d12_presenter.h>
 #include <rex/ui/d3d12/d3d12_provider.h>
+#include <rex/ui/d3d12/gpu_dump_options.h>
 
 #include <malloc.h>
 
@@ -36,6 +40,89 @@ REXCVAR_DEFINE_INT32(d3d12_adapter, -1, "UI/D3D12",
 REXCVAR_DEFINE_INT32(d3d12_queue_priority, 1, "UI/D3D12",
                      "Graphics command queue priority (0=normal, 1=high, 2=realtime)")
     .range(0, 2);
+
+REXCVAR_DEFINE_STRING(d3d12_gpu_dump_files, "low", "UI/D3D12",
+                      "DirectX GPU dump files on device removal: off, low (no overhead), medium, "
+                      "high");
+
+REXCVAR_DEFINE_STRING(d3d12_gpu_dump_dir, "", "UI/D3D12",
+                      "Folder that receives a copy of each GPU dump file (empty: only log the "
+                      "path)");
+
+namespace {
+
+#ifdef __ID3D12DeviceDumpFile_INTERFACE_DEFINED__
+
+std::filesystem::path g_gpu_dump_copy_folder;
+bool g_dumps_enabled = false;
+
+UINT OnGpuDumpBegin(UINT64) {
+  return g_dumps_enabled ? 1 : 0;
+}
+
+void OnGpuDumpEnd(const wchar_t* path) {
+  if (path == nullptr) {
+    return;
+  }
+  const std::filesystem::path dump_path(path);
+  const std::string dump_path_utf8 = rex::path_to_utf8(dump_path);
+  if (g_gpu_dump_copy_folder.empty()) {
+    REXLOG_ERROR("GPU dump file written: {}", dump_path_utf8);
+    return;
+  }
+
+  const std::filesystem::path copy_path = g_gpu_dump_copy_folder / dump_path.filename();
+  const std::string copy_path_utf8 = rex::path_to_utf8(copy_path);
+  std::error_code error;
+  std::filesystem::create_directories(g_gpu_dump_copy_folder, error);
+  if (!error) {
+    std::filesystem::copy_file(dump_path, copy_path,
+                               std::filesystem::copy_options::overwrite_existing, error);
+  }
+  if (error) {
+    REXLOG_WARN("GPU dump file written: {} (copy to {} failed: {})", dump_path_utf8,
+                copy_path_utf8, error.message());
+  } else {
+    REXLOG_ERROR("GPU dump file written: {} (copy: {})", dump_path_utf8, copy_path_utf8);
+  }
+}
+
+void ConfigureGpuDumpFiles(ID3D12Device* device) {
+  namespace gpu_dump = rex::ui::d3d12::gpu_dump;
+
+  const gpu_dump::DumpLevel level = gpu_dump::ParseDumpLevel(REXCVAR_GET(d3d12_gpu_dump_files));
+  const std::string copy_folder = REXCVAR_GET(d3d12_gpu_dump_dir);
+  g_gpu_dump_copy_folder = copy_folder.empty() ? std::filesystem::path()
+                                               : rex::to_path(copy_folder);
+
+  D3D12_FEATURE_DATA_DUMP_FILE caps = {};
+  if (FAILED(device->CheckFeatureSupport(D3D12_FEATURE_DUMP_FILE, &caps, sizeof(caps))) ||
+      !caps.SupportedByOS) {
+    REXLOG_INFO("GPU dump files: not available on this Windows build");
+    return;
+  }
+
+  Microsoft::WRL::ComPtr<ID3D12DeviceDumpFile> dump_file;
+  if (FAILED(device->QueryInterface(IID_PPV_ARGS(&dump_file)))) {
+    REXLOG_INFO("GPU dump files: ID3D12DeviceDumpFile is not available");
+    return;
+  }
+
+  g_dumps_enabled = level != gpu_dump::DumpLevel::kOff;
+  const uint32_t options =
+      gpu_dump::PickDriverOptions(level, caps.DumpFileDriverOptionsMask);
+  dump_file->ConfigureDumpFile(static_cast<D3D12_DUMP_FILE_DRIVER_OPTIONS>(options));
+  dump_file->SetDumpFileCallbacks(&OnGpuDumpBegin, &OnGpuDumpEnd);
+  // Without a copy folder the runtime would delete the file right after the end callback.
+  dump_file->RetainDumpFile(g_gpu_dump_copy_folder.empty() ? TRUE : FALSE);
+  REXLOG_INFO("GPU dump files: level {} driver tier {} options 0x{:X}",
+              REXCVAR_GET(d3d12_gpu_dump_files), static_cast<uint32_t>(caps.DumpFileDriverTier),
+              options);
+}
+
+#endif  // __ID3D12DeviceDumpFile_INTERFACE_DEFINED__
+
+}  // namespace
 
 namespace rex::ui::d3d12 {
 
@@ -443,6 +530,9 @@ bool D3D12Provider::Initialize() {
 
   dxgi_factory_ = dxgi_factory;
   device_ = device;
+#ifdef __ID3D12DeviceDumpFile_INTERFACE_DEFINED__
+  ConfigureGpuDumpFiles(device);
+#endif
   direct_queue_ = direct_queue;
 
   // Get descriptor sizes for each type.

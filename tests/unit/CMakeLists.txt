@@ -29,6 +29,10 @@ add_executable(unit_tests
     graphics/android_draw_experiments_test.cpp
     graphics/pipeline_cache_file_test.cpp
     graphics/render_area_test.cpp
+    graphics/camera_cut_test.cpp
+    graphics/vblank_interval_test.cpp
+    ui/gpu_dump_options_test.cpp
+    ui/guest_output_liveness_test.cpp
 )
 
 target_sources(unit_tests PRIVATE

@@ -1,17 +1,20 @@
 # 本 SDK 树已应用的补丁
 
-本树 = ReXGlue 提交 `923c1a5` + 《战争机器 2》重编译项目 `sdk/patches/` 的**全套 95 个补丁**，
+本树 = ReXGlue 提交 `923c1a5` + 《战争机器 2》重编译项目 `sdk/patches/` 的**全套 102 个补丁**，
 按文件名顺序应用。该项目的 `scripts/build-sdk.ps1`（Windows）与 `scripts/build-android.ps1`
 （Android）也是拿同一套补丁序列从干净 checkout 编出来的，因此本树的代码与它发布的构建一致。
+
+补丁与平台无关：同一套序列同时编出 Windows、Linux 与 Android 三端，所以本文件按补丁编号
+记录，不按平台拆分。
 
 | 项 | 值 |
 |---|---|
 | 基线提交 | `923c1a5` — feat(ui): apply the monitor, window size and fullscreen mode without a restart |
 | 补丁来源 | `santiquiroz/gears-of-war-2-pc-port` → `sdk/patches/` |
 | 补丁作者 | Santiago Quiroz Upegui（主体；移植与外部贡献见下表「来源」列） |
-| 补丁数量 | **95**（`0002` … `0100`，无 `0008` `0009` `0064` `0098`） |
-| 最后同步 | 2026-11-27（补到 `0100`） |
-| 应用情况 | 95 条全部应用，无跳过 |
+| 补丁数量 | **102**（`0002` … `0107`，无 `0008` `0009` `0064` `0098`） |
+| 最后同步 | 2026-12-04（补到 `0107`） |
+| 应用情况 | 102 条全部应用，无跳过 |
 
 本树里带 `gow2` 前缀的文件名、cvar、环境变量与宏另有清单，见 [GoW2_PATCHS.md](GoW2_PATCHS.md)。
 
@@ -21,17 +24,21 @@
 ## 上游出新补丁时怎么跟
 
 1. 更新补丁来源（`git -C <GoW2 仓库> pull`，或直接取上面的地址）。
-2. 列出它的 `sdk/patches/*.patch`。**编号大于 `0100` 且不在下表里的，就是新增的。**
+2. 列出它的 `sdk/patches/*.patch`。**编号大于 `0107` 且不在下表里的，就是新增的。**
 3. 逐条应用到本树，编号从小到大：`git apply --whitespace=nowarn <文件>`。
    任一条失败就停下并重读那条补丁——失败意味着本树上下文已与上游不同，不是"可选"。
 4. 把新增的行追加到下表，并更新表格上方的「补丁数量」与「最后同步」。
 
-**不要在本树上整套重放**：95 条都已在内，且它们彼此累积（后一条的上下文包含前一条的改动）。
+**不要在本树上整套重放**：102 条都已在内，且它们彼此累积（后一条的上下文包含前一条的改动）。
 整套重放必须先回到干净的 `923c1a5`，再按序应用。
 
-**按序应用，不能并行 check**：`0095` 与 `0094` 改的是 `native_surfaces.h` 同一段，`0095` 的 diff
-基于 `0094` 之后的状态。单独 `git apply --check 0095-*.patch` 会报 "patch does not apply"，那是
-顺序问题，不是冲突——先 `0094` 再 `0095` 就干净。同理，任何新补丁都要按文件名序逐条落地。
+**按序应用，不能并行 check**：同一条补丁的 `--check` 结果取决于它前面的补丁是否已落地。已知
+两处：
+
+| 补丁 | 依赖 | 单独 check 的表现 |
+|---|---|---|
+| `0095` | `0094`（同改 `native_surfaces.h`） | 报 "patch does not apply"，顺序应用则干净 |
+| `0105` `0106` `0107` | `0103`（`0103` 往 `tests/unit/CMakeLists.txt` 加了 `graphics/camera_cut_test.cpp`，后三条以它为锚点插入） | 报 "patch failed: tests/unit/CMakeLists.txt" |
 
 ## 与上游的唯一差异
 
@@ -47,12 +54,12 @@
 
 | 目标 | 结果 | 产物 |
 |---|---|---|
+| Android arm64（arm64-v8a / API 29 / NDK r29） | 通过（`0002`–`0100`，2026-11-28 实测） | `out/android-arm64/librexruntime.so`、`librexgpu-xenos.so`、`libSDL3.so`、`libc++_shared.so` |
 | Windows x64 (Release) | 通过（`0002`–`0091`） | `out/win-amd64/Release/rexglue.exe`、`rexruntime.dll`、`rexgpu-xenos.dll` |
-| Android arm64（arm64-v8a / API 29 / NDK r29） | 通过（`0002`–`0091`） | `out/android-arm64/librexruntime.so`、`librexgpu-xenos.so`、`libSDL3.so`、`libc++_shared.so` |
 
-**`0092`–`0100` 应用后尚未重新验证编译**（2026-11-27）。这段是 13 个文件改动 + 3 个纯新增头文件
-（`gow2_fence_wait.h`、`gow2_precache_plan.h`、`gow2_menu_escape_back.h`），都不需要改 CMake 源列表；
-`0096`/`0097` 的 cvar 由 SDK 自行注册，不依赖游戏侧定义。
+**`0101`–`0107` 应用后尚未重新验证编译**（2026-12-04）。这七条改动 12 个文件、新增 4 个头文件与
+4 个单测；`0105` 往 `src/ui/CMakeLists.txt` 加了一个头文件，四条测试已由补丁自己注册进
+`tests/unit/CMakeLists.txt`，都不需要额外的构建改动。
 
 两端都由仓库根目录的 `build-rexglue-sdk.ps1` 产出；不带参数即两端都编，`-SkipWindows` /
 `-SkipAndroid` 只编单端。Android 的 `libc++_shared.so` 由脚本从 NDK sysroot 拷到产物目录。
@@ -64,16 +71,16 @@ Android 三个 `.so` 的 `NEEDED` 只有 `libSDL3.so`、`libc++_shared.so` 与�
 
 | 领域 | 补丁 |
 |---|---|
-| 超分与插帧（6） | `0002` `0030` `0069` `0072` `0074` `0093` |
+| 超分与插帧（7） | `0002` `0030` `0069` `0072` `0074` `0093` `0103` |
 | System Link / 联机（4） | `0003` `0010` `0011` `0012` |
-| 材质包（4） | `0004` `0023` `0073` `0096` |
+| 材质包（5） | `0004` `0023` `0073` `0096` `0104` |
 | 输入（9） | `0005` `0006` `0022` `0029` `0046` `0048` `0060` `0061` `0097` |
 | Android / Linux / POSIX 平台（15） | `0007` `0052` `0053` `0055` `0075` `0076` `0078` `0079` `0080` `0081` `0083` `0084` `0085` `0086` `0092` |
 | XAM / 宿主 UI（4） | `0013` `0047` `0049` `0050` |
-| D3D12 专有（10） | `0017` `0021` `0024` `0025` `0026` `0027` `0051` `0071` `0090` `0099` |
+| D3D12 专有（12） | `0017` `0021` `0024` `0025` `0026` `0027` `0051` `0071` `0090` `0099` `0102` `0105` |
 | Native renderer（18） | `0032` `0036`–`0045` `0056` `0057` `0058` `0066` `0067` `0094` `0095` |
-| Vulkan / GPU 通用（11） | `0016` `0018` `0019` `0020` `0028` `0062` `0063` `0082` `0089` `0091` `0100` |
-| 运行时 / 图形通用（14） | `0014` `0015` `0031` `0033` `0034` `0035` `0054` `0059` `0065` `0068` `0070` `0077` `0087` `0088` |
+| Vulkan / GPU 通用（12） | `0016` `0018` `0019` `0020` `0028` `0062` `0063` `0082` `0089` `0091` `0100` `0101` |
+| 运行时 / 图形通用（16） | `0014` `0015` `0031` `0033` `0034` `0035` `0054` `0059` `0065` `0068` `0070` `0077` `0087` `0088` `0106` `0107` |
 
 ## 逐条清单
 
@@ -176,5 +183,12 @@ Android 三个 `.so` 的 `NEEDED` 只有 `libSDL3.so`、`libc++_shared.so` 与�
 | 93 | `0097-menu-escape-back.patch` | optimistic-blip（PR #59） | Escape works as B (back) in menus and the pause menu while the keyboard drives the emulated pad; during gameplay Escape stays pause. `gow2_menu_escape_back`… |
 | 94 | `0099-d3d12-fence-failure-handling.patch` | 作者自写 | Reject removed-device fence sentinel before reclamation; check Signal/event/wait results and propagate failure to draw/readback callers. |
 | 95 | `0100-vulkan-storage-buffer-range-clamp.patch` | 作者自写 | Debug cvar `vulkan_max_storage_buffer_range_mb` (0 = off): lowers the device's `maxStorageBufferRange` so a PC GPU takes the four-binding shared memory path that… |
+| 96 | `0101-split-shared-memory-safe-coherence.patch` | 作者自写 | When the Vulkan device's `maxStorageBufferRange` is below 512 MB and the guest shared memory is split across several storage-buffer bindings (Adreno 6xx/7xx report 128 MB), `SetupContext` turns `gpu_upload_whole_blocks` off and `clear_memory_page_state` on unless the player set them in the config, the environment or the command line, and logs each choice. Issue #51: an Adreno 740 drew skinned meshes with stale vertex data (stretched geometry). Devices with one binding keep today's behaviour. |
+| 97 | `0102-d3d12-queued-shader-disasm-race.patch` | 移植自上游 ReXGlue `55b0e8c`（issue #557） | The pipeline creation threads translated queued shaders with the command thread's `ucode_disasm_buffer_`, which the command thread also uses without the lock: two threads writing one string buffer corrupt the heap. They now use a local buffer. |
+| 98 | `0103-upscaler-camera-cut-reset.patch` | 作者自写 | FSR 3.1/4, DLSS and frame generation drop their history on camera cuts: when the camera moves more than 400 units (4 m) or turns more than about 25 degrees in one frame (before: only past 5000 units). The turn comes from the view-projection's depth column (`include/rex/graphics/d3d12/gow2_camera_cut.h`); the first 40 cuts are logged. |
+| 99 | `0104-texture-replace-no-enlarged-lookup-strips.patch` | 作者自写 | Texture packs: a replacement larger than a guest texture with a side under 8 texels (a lookup strip the shader indexes by value) is refused and logged; same-size replacements still apply (issue #66). |
+| 100 | `0105-d3d12-gpu-dump-files.patch` | 作者自写 | DirectX Dump Files (Agility SDK 1.620+): on device removal the driver writes a GPU crash dump. `d3d12_gpu_dump_files` = off/low/medium/high (default low) and `d3d12_gpu_dump_dir`. Built only when `REXGLUE_AGILITY_SDK_DIR` points at the Agility SDK headers. |
+| 101 | `0106-presenter-no-duplicate-ui-paints.patch` | 作者自写 | The presenter skips UI-only repaints while guest frames keep arriving (a refresh in the last 100 ms): each guest frame already repaints the UI. Before, any visible ImGui overlay made every guest frame reach the screen twice, and with VSync off held presents to the monitor refresh rate. |
+| 102 | `0107-vsync-follows-host-refresh.patch` | 作者自写 | `vsync_refresh_hz` (default 0 = the guest video mode, 60 Hz) sets the guest vblank rate while `vsync` is on (`rex/graphics/vblank_interval.h`). With `vsync` on, the D3D12 presenter no longer passes `DXGI_PRESENT_RESTART`: frames queue and one is shown per vblank. |
 
-`0098` 号不存在，上游跳号；`0008` `0009` `0064` 同样从未出现。
+`0008` `0009` `0064` `0098` 号不存在，上游跳号。

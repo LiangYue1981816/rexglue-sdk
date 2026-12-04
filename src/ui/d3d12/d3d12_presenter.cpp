@@ -1687,11 +1687,14 @@ Presenter::PaintResult D3D12Presenter::PaintAndPresentImpl(bool execute_ui_drawe
   // With vsync on, also wait for the host display: presenting at once with tearing allowed made
   // the vsync setting look broken on high refresh rate screens without variable refresh rate.
   // vsync is defined in the GPU plugin, another module: look it up by name.
+  // With vsync on, frames queue instead of restarting: guest frames at the display rate (60 on 60 Hz,
+  // or vsync_refresh_hz) land near the vblank edge, and RESTART threw away about half of them.
   const bool host_vsync = rex::cvar::Query<bool>("vsync");
   HRESULT present_result = paint_context_.swap_chain->Present(
       host_vsync ? 1 : 0,
-      DXGI_PRESENT_RESTART |
-          (!host_vsync && paint_context_.swap_chain_allows_tearing ? DXGI_PRESENT_ALLOW_TEARING : 0));
+      host_vsync ? 0
+                 : DXGI_PRESENT_RESTART |
+                       (paint_context_.swap_chain_allows_tearing ? DXGI_PRESENT_ALLOW_TEARING : 0));
   // Even if presentation has failed, work might have been enqueued anyway
   // internally before the failure according to Jesse Natalie from the DirectX
   // Discord server.
